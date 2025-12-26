@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>超級蜜蜂進化論：極限生存</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Varela+Round&display=swap" rel="stylesheet">
+    <style>
+        /* --- 1. 基礎設定 --- */
+        * { box-sizing: border-box; }
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            overflow: hidden;
+            background-color: #fdfdf5;
+            font-family: 'Varela Round', sans-serif;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* --- 2. 畫面層級 --- */
+        #game-container {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            display: none;
+            z-index: 1;
+        }
+
+        /* 警報閃紅光遮罩 */
+        #danger-overlay {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: radial-gradient(circle, transparent 50%, rgba(255, 0, 0, 0.4) 100%);
+            pointer-events: none;
+            z-index: 5;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+        .anim-flash { animation: flashRed 0.8s infinite; }
+        @keyframes flashRed {
+            0%, 100% { opacity: 0.1; }
+            50% { opacity: 0.6; }
+        }
+
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* UI 層 */
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 16px;
+        }
+
+        /* 開始/結束畫面 */
+        .overlay-screen {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background-color: #fdfdf5;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.3s;
+        }
+        
+        .hidden { display: none !important; }
+
+        /* --- 3. 元件樣式 --- */
+        .nook-btn {
+            background-color: #ff6b6b; /* 改成緊急紅色 */
+            color: white;
+            font-size: 1.5rem;
+            padding: 15px 50px;
+            border-radius: 99px;
+            border: none;
+            box-shadow: 0 6px 0 #c94545;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 20px;
+            pointer-events: auto;
+            touch-action: manipulation;
+            transition: transform 0.1s;
+        }
+        .nook-btn:active {
+            transform: translateY(6px);
+            box-shadow: none;
+            background-color: #e05555;
+        }
+
+        .nook-badge {
+            background: rgba(255, 255, 255, 0.95);
+            border: 4px solid #8bd6b8;
+            border-radius: 30px;
+            padding: 8px 16px;
+            color: #7c6b5d;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.05);
+        }
+
+        .progress-bar-bg {
+            width: 80px; height: 10px;
+            background: #e6dcc5;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        .progress-bar-fill {
+            height: 100%; width: 0%;
+            background: #f2a84e;
+            transition: width 0.3s;
+        }
+
+        /* 計時器樣式 */
+        .timer-badge {
+            background: #fff;
+            border: 4px solid #8bd6b8;
+            color: #7c6b5d;
+            font-size: 1.5rem; /* 字大一點 */
+            min-width: 120px;
+            justify-content: center;
+            font-variant-numeric: tabular-nums; /* 數字等寬，避免跳動 */
+        }
+        /* 緊急狀態 */
+        .timer-emergency {
+            background: #ffeded;
+            border-color: #ff4757;
+            color: #ff4757;
+            animation: pulse-scale 0.5s infinite;
+        }
+
+        @keyframes pulse-scale {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 1. 開始畫面 -->
+    <div id="start-screen" class="overlay-screen">
+        <div class="text-center p-4">
+            <h1 class="text-4xl text-[#68513d] font-bold mb-2">超級蜜蜂</h1>
+            <h2 class="text-2xl text-[#ff6b6b] font-bold mb-6">🔥 極限生存</h2>
+            
+            <div class="bg-white p-6 rounded-3xl border-4 border-[#e6dcc5] mb-6 max-w-xs mx-auto text-[#7c6b5d] shadow-sm">
+                <p class="font-bold mb-2 text-lg">規則變更</p>
+                <div class="text-left space-y-3 text-sm">
+                    <p>⏳ <b>90秒定生死：</b> 吃東西<span class="text-[#ff6b6b] font-bold">不會</span>增加時間！</p>
+                    <p>💨 <b>速度至上：</b> 必須以最快速度變大。</p>
+                    <p>🚨 <b>注意警報：</b> 聽到警報聲代表危險逼近。</p>
+                </div>
+            </div>
+
+            <button id="start-btn" class="nook-btn">開始挑戰</button>
+        </div>
+    </div>
+
+    <!-- 2. 遊戲容器 -->
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="danger-overlay"></div>
+        
+        <!-- UI -->
+        <div id="ui-layer">
+            <!-- 頂部資訊 -->
+            <div class="flex justify-between w-full items-start">
+                <div class="flex flex-col gap-2">
+                    <div class="nook-badge">
+                        <span id="ui-stage">幼年期</span>
+                        <div class="progress-bar-bg">
+                            <div id="ui-bar" class="progress-bar-fill"></div>
+                        </div>
+                    </div>
+                    <div class="nook-badge" style="border-color: #f2a84e;">
+                        <span id="ui-size">1.0m</span>
+                    </div>
+                </div>
+                
+                <!-- 計時器 -->
+                <div id="timer-box" class="nook-badge timer-badge">
+                    <span id="ui-timer">01:30</span>
+                </div>
+            </div>
+            
+            <!-- 底部提示 -->
+            <div class="w-full text-center pointer-events-none mt-auto mb-8">
+                <div id="hint-box" class="inline-block bg-white/90 px-6 py-3 rounded-full border-4 border-[#e6dcc5] shadow-lg">
+                    <span id="ui-hint" class="text-[#68513d] font-bold text-lg">目標：🌸 🍬 🍒</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 結束畫面 -->
+    <div id="end-screen" class="overlay-screen hidden">
+        <h1 id="end-title" class="text-5xl text-[#68513d] font-bold mb-4">時間到！</h1>
+        <div id="end-icon" class="text-8xl mb-6">☠️</div>
+        <p id="end-msg" class="text-[#8bd6b8] font-bold text-xl mb-8">進化失敗...</p>
+        <button id="restart-btn" class="nook-btn">不服輸，再來！</button>
+    </div>
+
+    <script>
+        // =============================================
+        // 1. 系統啟動
+        // =============================================
+        document.addEventListener('DOMContentLoaded', () => {
+            const startBtn = document.getElementById('start-btn');
+            const restartBtn = document.getElementById('restart-btn');
+            
+            ['click', 'touchstart'].forEach(evt => {
+                if (startBtn) startBtn.addEventListener(evt, (e) => {
+                    if(e.type === 'touchstart') e.preventDefault();
+                    startGameSafe();
+                }, { once: true });
+            });
+
+            if (restartBtn) restartBtn.addEventListener('click', () => location.reload());
+        });
+
+        function startGameSafe() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-container').style.display = 'block';
+            try { initAudio(); initGame(); } catch (err) { console.error(err); }
+        }
+
+        // =============================================
+        // 2. 音效系統 (增強警報)
+        // =============================================
+        let audioCtx = null;
+        function initAudio() {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) { audioCtx = new AC(); audioCtx.resume(); }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                const now = audioCtx.currentTime;
+                
+                if (type === 'eat') {
+                    osc.frequency.setValueAtTime(500 + Math.random()*200, now);
+                    osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                    osc.start(); osc.stop(now + 0.1);
+                } 
+                else if (type === 'bonk') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(100, now);
+                    osc.frequency.linearRampToValueAtTime(50, now + 0.1);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                    osc.start(); osc.stop(now + 0.2);
+                } 
+                else if (type === 'alarm_tick') {
+                    // 倒數計時的嗶嗶聲
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(800, now);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                    osc.start(); osc.stop(now + 0.1);
+                }
+                else if (type === 'boss_alarm') {
+                    // BOSS 出現長鳴警報 (嗚~~~~~)
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(200, now);
+                    osc.frequency.linearRampToValueAtTime(600, now + 1); // 升頻
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 1.5);
+                    osc.start(); osc.stop(now + 1.5);
+                }
+                else if (type === 'win') {
+                    [523, 659, 783, 1046].forEach((f, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.frequency.value = f;
+                        g.gain.setValueAtTime(0.1, now + i*0.1);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i*0.1 + 0.5);
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.start(now + i*0.1);
+                        o.stop(now + i*0.1 + 0.5);
+                    });
+                    return;
+                } 
+                else if (type === 'lose') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.linearRampToValueAtTime(50, now + 1);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 1);
+                    osc.start(); osc.stop(now + 1);
+                }
+                
+                if (type !== 'win') {
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                }
+            } catch(e) {}
+        }
+
+        // =============================================
+        // 3. 遊戲資料
+        // =============================================
+        const STAGES = [
+            { name: "幼年期", min: 20, grid: 60, objs: [{t:"🌸",s:20,v:5}, {t:"🍬",s:18,v:6}, {t:"🍀",s:16,v:4}, {t:"🍒",s:22,v:7}, {t:"🍇",s:24,v:8}], hint: "尋找 🌸 🍬 🍒" },
+            { name: "成長期", min: 80, grid: 120, objs: [{t:"🍎",s:50,v:15}, {t:"🍔",s:55,v:20}, {t:"🍄",s:45,v:12}, {t:"🍩",s:48,v:18}, {t:"🌭",s:52,v:19}], hint: "進食 🍎 🍔 🌭" },
+            { name: "巨大期", min: 250, grid: 300, objs: [{t:"🌳",s:140,v:50}, {t:"🚗",s:120,v:60}, {t:"🐕",s:100,v:40}, {t:"🐄",s:130,v:55}, {t:"🚌",s:150,v:70}], hint: "吞噬 🌳 🚗 🚌" },
+            { name: "怪獸期", min: 600, grid: 800, objs: [{t:"🏠",s:400,v:150}, {t:"🏢",s:550,v:200}, {t:"🦖",s:450,v:180}, {t:"🐋",s:500,v:190}, {t:"🏰",s:600,v:250}], hint: "摧毀 🏠 🏢 🏰" },
+            { name: "宇宙級", min: 1500, grid: 2000, objs: [{t:"✈️",s:800,v:400}, {t:"⛰️",s:1200,v:800}, {t:"🏝️",s:1000,v:600}, {t:"🌋",s:1100,v:700}, {t:"☁️",s:900,v:500}], hint: "尋找傳說中的地球 🌍" }
+        ];
+
+        // =============================================
+        // 4. 遊戲核心
+        // =============================================
+        let canvas, ctx, width, height, animId;
+        let player = { x: 0, y: 0, size: 20, angle: 0 };
+        let knockback = { x: 0, y: 0 }; 
+        let cameraScale = 1;
+        let foods = [];
+        let particles = [];
+        let earth = null;
+        let mouse = { x: 0, y: 0, active: false };
+        let shake = 0;
+        
+        // 計時器相關
+        let timeLeft = 90; // 90秒極限挑戰
+        let lastTime = Date.now();
+        let isGameOver = false;
+        let lastSecond = 90; // 用於判斷每秒觸發音效
+
+        function initGame() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d', { alpha: false });
+            resize();
+            window.addEventListener('resize', resize);
+            bindInput();
+            spawnFood(80); // 初始多一點
+            loop();
+        }
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            if(!mouse.active) { mouse.x = width/2; mouse.y = height/2; }
+        }
+
+        function bindInput() {
+            const handleMove = (x, y) => { mouse.x = x; mouse.y = y; mouse.active = true; };
+            document.addEventListener('mousemove', e => handleMove(e.clientX, e.clientY));
+            document.addEventListener('touchmove', e => { e.preventDefault(); handleMove(e.touches[0].clientX, e.touches[0].clientY); }, {passive:false});
+            document.addEventListener('touchstart', e => { e.preventDefault(); handleMove(e.touches[0].clientX, e.touches[0].clientY); }, {passive:false});
+            document.addEventListener('touchend', () => mouse.active = false);
+        }
+
+        function loop() {
+            if (isGameOver) return;
+            
+            let now = Date.now();
+            let dt = (now - lastTime) / 1000;
+            lastTime = now;
+
+            update(dt);
+            draw();
+            animId = requestAnimationFrame(loop);
+        }
+
+        function update(dt) {
+            // 1. 時間與警報
+            if (!earth) { 
+                timeLeft -= dt;
+                
+                // 每秒警報邏輯 (剩下 15 秒)
+                let currentCeil = Math.ceil(timeLeft);
+                if (currentCeil <= 15 && currentCeil < lastSecond) {
+                    playSound('alarm_tick');
+                }
+                lastSecond = currentCeil;
+
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    gameOver(false);
+                    return;
+                }
+            }
+
+            // 2. 移動邏輯 (Knockback)
+            let dx = 0, dy = 0;
+            if (mouse.active) {
+                let mx = mouse.x - width/2;
+                let my = mouse.y - height/2;
+                let angle = Math.atan2(my, mx);
+                let diff = angle - player.angle;
+                while (diff > Math.PI) diff -= Math.PI*2;
+                while (diff < -Math.PI) diff += Math.PI*2;
+                player.angle += diff * 0.1;
+
+                let dist = Math.hypot(mx, my);
+                // 為了生存，移動速度稍微加快一點
+                let speed = (10 / cameraScale) * Math.min(dist / 100, 1);
+                
+                dx = Math.cos(player.angle) * speed;
+                dy = Math.sin(player.angle) * speed;
+            } else {
+                dx = Math.cos(player.angle) * (2 / cameraScale);
+                dy = Math.sin(player.angle) * (2 / cameraScale);
+            }
+
+            player.x += dx + knockback.x;
+            player.y += dy + knockback.y;
+            knockback.x *= 0.9;
+            knockback.y *= 0.9;
+
+            // 3. 鏡頭與生成
+            let targetScale = 30 / player.size;
+            if (earth) targetScale = 20 / player.size;
+            cameraScale += (targetScale - cameraScale) * 0.05;
+
+            if (foods.length < 80) spawnFood(1); // 增加密度
+            if (player.size > 2500 && !earth) spawnEarth();
+
+            checkCollisions();
+
+            if(shake > 0) shake *= 0.9;
+            updateUI();
+        }
+
+        function spawnFood(count) {
+            let sIdx = STAGES.findIndex(s => player.size < s.min * 2.5);
+            if (sIdx === -1) sIdx = STAGES.length - 1;
+            
+            let pool = [...STAGES[sIdx].objs];
+            if (sIdx > 0) pool = pool.concat(STAGES[sIdx-1].objs);
+            // 增加難度：更多大型障礙物
+            if (sIdx < STAGES.length - 1 && Math.random() < 0.4) {
+                pool = pool.concat(STAGES[sIdx+1].objs);
+            }
+
+            for(let i=0; i<count; i++) {
+                let obj = pool[Math.floor(Math.random() * pool.length)];
+                let angle = Math.random() * Math.PI * 2;
+                let minD = Math.max(width, height) / cameraScale * 0.6;
+                let dist = minD + Math.random() * minD;
+                
+                foods.push({
+                    x: player.x + Math.cos(angle) * dist,
+                    y: player.y + Math.sin(angle) * dist,
+                    t: obj.t, s: obj.s, v: obj.v
+                });
+            }
+        }
+
+        function spawnEarth() {
+            earth = { x: player.x + 8000, y: player.y, size: 6000, t: "🌍" };
+            playSound('boss_alarm'); // BOSS 警報
+            
+            // UI 變化
+            const hintBox = document.getElementById('hint-box');
+            hintBox.style.borderColor = "#d15e5e";
+            hintBox.style.backgroundColor = "#ffeded";
+            document.getElementById('ui-hint').innerText = "警報：BOSS 地球出現！";
+            document.getElementById('ui-hint').style.color = "#d15e5e";
+            
+            // 開啟紅光遮罩
+            document.getElementById('danger-overlay').classList.add('anim-flash');
+        }
+
+        function checkCollisions() {
+            for (let i = foods.length - 1; i >= 0; i--) {
+                let f = foods[i];
+                if (Math.abs(f.x - player.x) > (width/cameraScale)*2) {
+                    foods.splice(i, 1); continue;
+                }
+
+                let d = Math.hypot(player.x - f.x, player.y - f.y);
+                let hitDist = player.size + f.s; 
+
+                if (d < hitDist * 0.9) {
+                    if (player.size >= f.s) { 
+                        player.size += f.v * 0.5; // 長大稍微快一點，平衡時間壓力
+                        playSound('eat');
+                        createParticles(f.x, f.y, f.t, f.s);
+                        foods.splice(i, 1);
+                    } else {
+                        // 撞飛
+                        let angle = Math.atan2(player.y - f.y, player.x - f.x);
+                        let force = 30 / cameraScale; // 力道加大
+                        knockback.x = Math.cos(angle) * force;
+                        knockback.y = Math.sin(angle) * force;
+                        playSound('bonk');
+                        shake = 15;
+                        player.x += knockback.x * 2;
+                        player.y += knockback.y * 2;
+                    }
+                }
+            }
+
+            if (earth) {
+                let d = Math.hypot(player.x - earth.x, player.y - earth.y);
+                if (d < earth.size * 0.6) {
+                    shake = 50;
+                    gameOver(true);
+                }
+            }
+        }
+
+        function createParticles(x, y, char, size) {
+            for(let i=0; i<4; i++){
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random()-0.5) * size * 0.8,
+                    vy: (Math.random()-0.5) * size * 0.8,
+                    life: 1.0, char: char, size: size * 0.6
+                });
+            }
+        }
+
+        function updateUI() {
+            // 計時器更新
+            let mins = Math.floor(timeLeft / 60);
+            let secs = Math.floor(timeLeft % 60);
+            const timerEl = document.getElementById('ui-timer');
+            timerEl.innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+            
+            const timerBox = document.getElementById('timer-box');
+            
+            // 最後 15 秒進入緊急狀態
+            if (timeLeft < 15 && timeLeft > 0) {
+                timerBox.classList.add('timer-emergency');
+                document.getElementById('danger-overlay').style.opacity = (15 - timeLeft) / 30; // 慢慢變紅
+            } else {
+                timerBox.classList.remove('timer-emergency');
+            }
+
+            let currentStage = 0;
+            for(let i=0; i<STAGES.length; i++) {
+                if (player.size >= STAGES[i].min) currentStage = i;
+            }
+
+            document.getElementById('ui-stage').innerText = STAGES[currentStage].name;
+            if (!earth) document.getElementById('ui-hint').innerText = STAGES[currentStage].hint;
+            document.getElementById('ui-size').innerText = (player.size/20).toFixed(1) + "m";
+
+            let min = STAGES[currentStage].min;
+            let max = STAGES[currentStage+1] ? STAGES[currentStage+1].min : min * 4;
+            let pct = Math.min((player.size - min) / (max - min) * 100, 100);
+            document.getElementById('ui-bar').style.width = pct + "%";
+        }
+
+        function gameOver(win) {
+            isGameOver = true;
+            cancelAnimationFrame(animId);
+            document.getElementById('game-container').classList.add('hidden');
+            const endScreen = document.getElementById('end-screen');
+            endScreen.classList.remove('hidden');
+            
+            const title = document.getElementById('end-title');
+            const icon = document.getElementById('end-icon');
+            const msg = document.getElementById('end-msg');
+
+            if (win) {
+                playSound('win');
+                title.innerText = "極限挑戰成功！";
+                icon.innerText = "👑";
+                msg.innerText = `剩餘時間: ${Math.floor(timeLeft)}秒`;
+                title.style.color = "#f2a84e";
+            } else {
+                playSound('lose');
+                title.innerText = "時間耗盡！";
+                icon.innerText = "☠️";
+                msg.innerText = "動作太慢了...";
+                title.style.color = "#ff6b6b";
+            }
+        }
+
+        // =============================================
+        // 5. 繪圖
+        // =============================================
+        function draw() {
+            let sx = (Math.random()-0.5) * shake;
+            let sy = (Math.random()-0.5) * shake;
+
+            ctx.fillStyle = "#fdfdf5";
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.save();
+            ctx.translate(width/2 + sx, height/2 + sy);
+            ctx.scale(cameraScale, cameraScale);
+            ctx.translate(-player.x, -player.y);
+
+            drawGrid();
+
+            // 食物
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            foods.forEach(f => {
+                ctx.font = `bold ${f.s * 2.2}px Arial`;
+                ctx.lineWidth = f.s * 0.1;
+                ctx.strokeStyle = "rgba(255,255,255,0.8)";
+                ctx.strokeText(f.t, f.x, f.y);
+                ctx.fillStyle = "black";
+                ctx.fillText(f.t, f.x, f.y);
+            });
+
+            // 地球
+            if (earth) {
+                // 警報光圈
+                ctx.fillStyle = `rgba(255, 0, 0, ${0.1 + Math.sin(Date.now()*0.01)*0.1})`;
+                ctx.beginPath(); ctx.arc(earth.x, earth.y, earth.size * 2, 0, Math.PI*2); ctx.fill();
+
+                ctx.fillStyle = "rgba(100, 200, 255, 0.2)";
+                ctx.beginPath(); ctx.arc(earth.x, earth.y, earth.size * 1.5, 0, Math.PI*2); ctx.fill();
+
+                ctx.font = `${earth.size * 2}px Arial`;
+                ctx.fillText(earth.t, earth.x, earth.y);
+                
+                // 指引
+                ctx.save();
+                ctx.beginPath(); ctx.moveTo(player.x, player.y); ctx.lineTo(earth.x, earth.y);
+                ctx.strokeStyle = "rgba(255, 50, 50, 0.3)"; ctx.lineWidth = 100 / cameraScale;
+                ctx.setLineDash([200, 100]); ctx.stroke();
+                
+                let angle = Math.atan2(earth.y - player.y, earth.x - player.x);
+                let arrowDist = 400 / cameraScale;
+                let arrowX = player.x + Math.cos(angle) * arrowDist;
+                let arrowY = player.y + Math.sin(angle) * arrowDist;
+                ctx.fillStyle = "#ff6b6b";
+                ctx.translate(arrowX, arrowY); ctx.rotate(angle);
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-50/cameraScale, 20/cameraScale); ctx.lineTo(-50/cameraScale, -20/cameraScale); ctx.fill();
+                ctx.restore();
+            }
+
+            // 粒子
+            for(let i=particles.length-1; i>=0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.life -= 0.05;
+                ctx.globalAlpha = p.life;
+                ctx.font = `${p.size}px Arial`;
+                ctx.fillText(p.char, p.x, p.y);
+                ctx.globalAlpha = 1;
+                if(p.life<=0) particles.splice(i,1);
+            }
+
+            // 蜜蜂
+            drawBee();
+
+            ctx.restore();
+        }
+
+        function drawGrid() {
+            let sIdx = 0; 
+            for(let i=0; i<STAGES.length; i++) if(player.size >= STAGES[i].min) sIdx = i;
+            let gridSize = STAGES[sIdx].grid;
+
+            let startX = Math.floor((player.x - width/cameraScale)/gridSize)*gridSize;
+            let endX = Math.floor((player.x + width/cameraScale)/gridSize)*gridSize;
+            let startY = Math.floor((player.y - height/cameraScale)/gridSize)*gridSize;
+            let endY = Math.floor((player.y + height/cameraScale)/gridSize)*gridSize;
+
+            ctx.fillStyle = "#e0f0e0";
+            for(let x=startX; x<=endX; x+=gridSize) {
+                for(let y=startY; y<=endY; y+=gridSize) {
+                    ctx.beginPath();
+                    ctx.arc(x, y, 6/cameraScale + player.size*0.02, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        function drawBee() {
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.angle);
+            let r = player.size;
+            
+            if (shake > 0) ctx.rotate(Math.sin(Date.now()*0.5)*0.2);
+
+            ctx.fillStyle = "#ffcc00";
+            ctx.beginPath(); ctx.ellipse(0,0, r*1.2, r*0.9, 0,0,Math.PI*2); ctx.fill();
+            ctx.lineWidth = r*0.08; ctx.strokeStyle = "#5c5043"; ctx.stroke();
+            
+            ctx.fillStyle = "#5c5043";
+            ctx.beginPath(); ctx.fillRect(-r*0.2, -r*0.8, r*0.3, r*1.6);
+            ctx.beginPath(); ctx.fillRect(r*0.4, -r*0.7, r*0.3, r*1.4);
+
+            let w = Math.sin(Date.now()*0.05)*0.2;
+            ctx.fillStyle = "rgba(255,255,255,0.85)";
+            ctx.beginPath(); ctx.ellipse(0, -r*0.8, r*0.6, r*0.4+w*r, 0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(0, r*0.8, r*0.6, r*0.4+w*r, 0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+
+            if (shake > 5) {
+                ctx.strokeStyle = "black"; ctx.lineWidth = r*0.05;
+                ctx.beginPath(); ctx.moveTo(r*0.6, -r*0.4); ctx.lineTo(r*0.8, -r*0.2); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(r*0.8, -r*0.4); ctx.lineTo(r*0.6, -r*0.2); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(r*0.6, r*0.2); ctx.lineTo(r*0.8, r*0.4); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(r*0.8, r*0.2); ctx.lineTo(r*0.6, r*0.4); ctx.stroke();
+            } else {
+                ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(r*0.7, -r*0.3, r*0.3, 0,Math.PI*2); ctx.fill();
+                ctx.fillStyle = "black"; ctx.beginPath(); ctx.arc(r*0.8, -r*0.3, r*0.12, 0,Math.PI*2); ctx.fill();
+            }
+            ctx.beginPath(); ctx.moveTo(-r*1.2, 0); ctx.lineTo(-r*1.5, 0); ctx.stroke();
+            ctx.restore();
+        }
+    </script>
+</body>
+</html>
